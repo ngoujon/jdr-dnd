@@ -8,6 +8,8 @@ export const CHANGELOG = [
       "MJ : bouton « 👁 Jeton de vision » — dévoile le brouillard dans un cercle autour de lui, pour les joueurs",
       "Jetons de vision : autant que voulu, portée réglable en mètres, dupliquer (Ctrl/Cmd + D) ou supprimer",
       "Seul le MJ les déplace ; les joueurs voient la zone dévoilée, jamais le jeton, et elle suit le jeton en direct",
+      "Nouvelle barre « Vision des joueurs » sous les outils : jeton de vision, brouillard, Révéler, Masquer, Tout masquer / révéler",
+      "Petits écrans : cette barre tient sur une ligne qui défile, et le chat ne recouvre plus les barres d'outils",
     ],
   },
   {

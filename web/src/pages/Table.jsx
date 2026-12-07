@@ -10,6 +10,7 @@ import { HandoutPanel } from '../components/HandoutPanel.jsx';
 import { SceneManager, SceneSettings } from '../components/SceneManager.jsx';
 import { AssetLibrary } from '../components/AssetLibrary.jsx';
 import { TokenInspector } from '../components/TokenInspector.jsx';
+import { PlayerVisionBar } from '../components/PlayerVisionBar.jsx';
 import { CharacterSheet } from '../components/CharacterSheet.jsx';
 import { VoicePanel } from '../components/VoicePanel.jsx';
 import { SoundPanel, SoundUnlock } from '../components/SoundPanel.jsx';
@@ -86,11 +87,6 @@ const TOOLS = [
   { key: 'draw', icon: '✎', label: 'Dessiner', hint: 'Tracer sur le calque partage' },
 ];
 
-const GM_TOOLS = [
-  { key: 'fog-reveal', icon: '☀', label: 'Révéler', hint: 'Effacer le brouillard sur une zone' },
-  { key: 'fog-hide', icon: '☁', label: 'Masquer', hint: 'Remettre du brouillard sur une zone' },
-];
-
 /** Même liste que REACTION_EMOJIS dans server/src/realtime/index.js. */
 /** Meme liste que REACTION_EMOJIS dans server/src/realtime/index.js. */
 const REACTIONS = [
@@ -113,15 +109,6 @@ const GM_PAWN_STYLE = {
   ring: '#e0a75c',
   glyph: '♛',
   glyphColor: '#f3d9a4',
-};
-
-/** Apparence du jeton de vision : un oeil sur fond bleu nuit, propre au MJ. */
-const VISION_STYLE = {
-  shape: 'circle',
-  fill: 'linear-gradient(160deg, #2c4a66, #121c28)',
-  ring: '#7fb8e6',
-  glyph: '👁',
-  glyphColor: '#d6ecff',
 };
 
 const BRUSH_COLORS =['#e0a75c', '#d0574c', '#57a866', '#4a6fbd', '#b4a3f0', '#ede0c8'];
@@ -440,7 +427,7 @@ export function TablePage() {
 
         <section className="map-area" onDragOver={(e) => e.preventDefault()} onDrop={onDropAsset}>
           <div className="map-toolbar">
-            {[...TOOLS, 'reactions', ...(isGM ? GM_TOOLS : [])].map((item) =>
+            {[...TOOLS, 'reactions'].map((item) =>
               item === 'reactions' ? (
                 <button
                   key="reactions"
@@ -524,36 +511,6 @@ export function TablePage() {
                     </button>
                   );
                 })()}
-                <button
-                  type="button"
-                  className="btn xs"
-                  title="Poser un jeton de vision : il dévoile le brouillard autour de lui pour les joueurs. Vous seul le déplacez ; double-clic pour régler sa portée."
-                  onClick={async () => {
-                    if (!scene) return toast('Aucune scène active', 'error');
-                    const scalePx = scene.scalePx || 70;
-                    const center = viewRef.current?.center?.() || { x: scene.width / 2, y: scene.height / 2 };
-                    try {
-                      const token = await createToken({
-                        name: 'Vision',
-                        isVision: true,
-                        style: VISION_STYLE,
-                        x: Math.round(center.x - scalePx / 2),
-                        y: Math.round(center.y - scalePx / 2),
-                        width: scalePx,
-                        height: scalePx,
-                      });
-                      setTool('select');
-                      setSelection([token.id]);
-                      if (!scene.fogEnabled) {
-                        toast('Jeton posé. Activez le brouillard de la scène pour voir son effet.', 'info');
-                      }
-                    } catch (err) {
-                      toast(err.message, 'error');
-                    }
-                  }}
-                >
-                  👁 Jeton de vision
-                </button>
                 <GmVoiceSwitch campaignId={campaignId} />
                 <SceneVoiceSwitch />
               </div>
@@ -601,6 +558,10 @@ export function TablePage() {
               </div>
             ) : null}
           </div>
+
+          {isGM ? (
+            <PlayerVisionBar tool={tool} onToolChange={setTool} onSelect={setSelection} viewRef={viewRef} />
+          ) : null}
 
           {reactionsOpen ? (
             <div className="brush-bar reaction-bar" role="toolbar" aria-label="Réactions">

@@ -450,6 +450,44 @@
 .tool-btn.active { background: var(--brass); border-color: var(--brass-dim); color: #241704; }
 .quick-drop { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 
+/* Barre du MJ sous les outils : brouillard, zones et jetons de vision. */
+.vision-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 4px 10px;
+  background: var(--ink-800);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  flex: none;
+}
+.vision-bar .tool-btn { padding: 4px 8px; }
+.vision-bar-title {
+  color: #7fb8e6;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+.vision-bar-title em,
+.vision-bar-long { font-style: normal; }
+.vision-bar-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(127, 184, 230, 0.18);
+  color: #7fb8e6;
+  font-size: 11px;
+}
+/* Petit ecran : on garde les icones et les mots essentiels. */
+@media (max-width: 900px) {
+  .vision-bar-title em,
+  .vision-bar-long { display: none; }
+  /* Une seule ligne qui defile au doigt : la carte garde sa hauteur. */
+  .vision-bar { padding: 4px 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  .vision-bar > * { flex: none; }
+}
+
 .brush-bar {
   display: flex;
   align-items: center;
@@ -807,6 +845,9 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* Petit ecran : une hauteur memorisee sur grand ecran ne doit pas couvrir
+     les barres d'outils de la carte. */
+  max-height: max(90px, calc(100% - 260px));
   background: rgba(14, 18, 24, 0.78);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
@@ -1817,7 +1858,8 @@
   .left-rail, .left-rail.open { width: 100%; height: auto; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .settings-rail { width: 100%; max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .right-rail { width: 100%; height: 45vh; border-left: 0; border-top: 1px solid var(--line); }
-  .map-area { min-height: 46vh; }
+  /* Barres d'outils + chat prennent de la place : la carte garde assez de hauteur. */
+  .map-area { min-height: 72vh; }
   .ability-row { grid-template-columns: repeat(3, 1fr); }
   .currency-row { grid-template-columns: repeat(3, 1fr); }
   .sheet-vitals { width: 100%; justify-content: space-between; }
