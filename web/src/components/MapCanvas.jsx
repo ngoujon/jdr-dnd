@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth, useTable } from '../lib/store.js';
 import { TokenSprite } from './TokenSprite.jsx';
 import { feetToSceneUnits } from '../lib/dnd.js';
+import { isPointFogged, visionCircles, visionRadiusPx } from '../lib/fog.js';
 import { useCalibration, stopCalibration, scaleFromMeasure } from '../lib/calibration.js';
 import { Modal, useToast } from './Ui.jsx';
 
@@ -82,7 +83,6 @@ export function MapCanvas({
   const [erasing, setErasing] = useState(null);
   const [strokeDraft, setStrokeDraft] = useState(null);
   const [fogDraft, setFogDraft] = useState(null);
-  const [localDrag, setLocalDrag] = useState({});
   const dragState = useRef(null);
 
   /** Longueur de reference de la scene : scalePx pixels valent scaleUnits unites.
@@ -98,7 +98,7 @@ export function MapCanvas({
   const canMoveToken = useCallback(
     (token) => {
       if (isGM) return true;
-      if (token.locked) return false;
+      if (token.isVision || token.locked) return false;
       if (token.ownerId === me?.id) return true;
       return Boolean(token.characterId && ownedCharacterIds.has(token.characterId));
     },
@@ -112,26 +112,23 @@ export function MapCanvas({
     [me, ownedCharacterIds],
   );
 
-  /** Determine si un point de la scene tombe dans une zone de brouillard non revelee,
-   *  en reproduisant l'ordre d'empilement des rectangles utilise par le masque SVG. */
+  const [localDrag, setLocalDrag] = useState({});
+
+  /** Zones devoilees par les jetons de vision, a leur position en cours de glisser. */
+  const visions = useMemo(
+    () => visionCircles(tokens, scene, { ...ghosts, ...localDrag }),
+    [tokens, scene, ghosts, localDrag],
+  );
+
+  /** Determine si le centre d'un pion tombe dans une zone de brouillard non revelee,
+   *  avec le meme ordre d'empilement que le masque SVG (rectangles, puis cercles). */
   const isTokenFogged = useCallback(
     (token) => {
       if (!scene?.fogEnabled) return false;
-      const cx = token.x + (token.width || 0) / 2;
-      const cy = token.y + (token.height || 0) / 2;
-      let hidden = true;
-      for (const rect of scene.fogReveals || []) {
-        const rx = Math.min(rect.x, rect.x + (rect.w ?? 0));
-        const ry = Math.min(rect.y, rect.y + (rect.h ?? 0));
-        const rw = Math.abs(rect.w ?? 0);
-        const rh = Math.abs(rect.h ?? 0);
-        if (cx >= rx && cx <= rx + rw && cy >= ry && cy <= ry + rh) {
-          hidden = rect.mode !== 'reveal';
-        }
-      }
-      return hidden;
+      const center = { x: token.x + (token.width || 0) / 2, y: token.y + (token.height || 0) / 2 };
+      return isPointFogged(center, scene.fogReveals || [], visions);
     },
-    [scene?.fogEnabled, scene?.fogReveals],
+    [scene?.fogEnabled, scene?.fogReveals, visions],
   );
 
   /* --- Conversions écran <-> scene --------------------------------------- */
@@ -180,6 +177,11 @@ export function MapCanvas({
         setView((v) => ({ ...v, x: rect.width / 2 - x * v.k, y: rect.height / 2 - y * v.k }));
       },
       toScene,
+      /** Point de la scene au centre de la fenetre de la carte. */
+      center: () => {
+        const rect = hostRef.current.getBoundingClientRect();
+        return toScene(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      },
       get scale() {
         return view.k;
       },
@@ -373,6 +375,7 @@ export function MapCanvas({
             y2: Math.max(m.y, m.y + m.h),
           };
           const hits = tokens
+            .filter((t) => isGM || !t.isVision)
             .filter((t) => t.x + t.width > box.x1 && t.x < box.x2 && t.y + t.height > box.y1 && t.y < box.y2)
             .map((t) => t.id);
           onSelectionChange(hits);
@@ -493,6 +496,26 @@ export function MapCanvas({
     };
   }, [selection, tokens, isGM, isTokenOwned, characters, scene, scalePx]);
 
+  /** Contour de chaque jeton de vision, pour le MJ seul : il voit la portee
+   *  meme sans brouillard, et en plus pale celle d'un jeton desactive. */
+  const visionOutlines = useMemo(() => {
+    if (!isGM) return [];
+    return tokens
+      .filter((t) => t.isVision)
+      .map((t) => {
+        const at = localDrag[t.id] || ghosts[t.id] || t;
+        const radius = Math.round((t.lightRadius || 0) * 10) / 10;
+        return {
+          id: t.id,
+          active: t.visible,
+          cx: at.x + t.width / 2,
+          cy: at.y + t.height / 2,
+          r: visionRadiusPx(t, scene),
+          label: `👁 ${String(radius).replace('.', ',')} ${scene?.unitLabel || 'm'}${t.visible ? '' : ' · désactivé'}`,
+        };
+      });
+  }, [isGM, tokens, localDrag, ghosts, scene]);
+
   const fogRects = useMemo(
     () => [...(scene?.fogReveals || []), ...(fogDraft ? [{ ...fogDraft, id: 'draft' }] : [])],
     [scene?.fogReveals, fogDraft],
@@ -508,6 +531,9 @@ export function MapCanvas({
       // Le pion du MJ arrive toujours (il place sa voix pour le chat de
       // proximite) mais ne s'affiche que si le MJ l'a rendu visible.
       if (token.isGmPawn && !token.visible) continue;
+      // Le jeton de vision n'est qu'un outil du MJ : le joueur voit la zone
+      // qu'il devoile, pas le jeton lui-meme.
+      if (token.isVision) continue;
       const owned = isTokenOwned(token);
       const fogged = isTokenFogged(token);
       if (!owned && fogged) continue;
@@ -653,6 +679,9 @@ export function MapCanvas({
                     fill={r.mode === 'hide' ? 'white' : 'black'}
                   />
                 ))}
+                {visions.map((c) => (
+                  <circle key={`vision-${c.id}`} cx={c.cx} cy={c.cy} r={c.r} fill="black" />
+                ))}
               </mask>
             </defs>
             <rect
@@ -667,6 +696,37 @@ export function MapCanvas({
 
         {aboveFogTokens.length ? (
           <div className="token-layer">{aboveFogTokens.map(renderTokenSprite)}</div>
+        ) : null}
+
+        {isGM && visionOutlines.length ? (
+          <svg className="map-layer range-ring" width={scene.width} height={scene.height} aria-hidden="true">
+            {visionOutlines.map((v) => (
+              <g key={v.id} opacity={v.active ? 1 : 0.45}>
+                <circle
+                  cx={v.cx}
+                  cy={v.cy}
+                  r={v.r}
+                  fill="none"
+                  stroke="#7fb8e6"
+                  strokeWidth={2 / view.k}
+                  strokeDasharray={`${4 / view.k} ${6 / view.k}`}
+                />
+                <text
+                  x={v.cx}
+                  y={v.cy - v.r - 6 / view.k}
+                  textAnchor="middle"
+                  fontSize={12 / view.k}
+                  fontWeight="700"
+                  fill="#7fb8e6"
+                  stroke="rgba(5, 7, 10, 0.85)"
+                  strokeWidth={3 / view.k}
+                  paintOrder="stroke"
+                >
+                  {v.label}
+                </text>
+              </g>
+            ))}
+          </svg>
         ) : null}
 
         {rangeRing ? (

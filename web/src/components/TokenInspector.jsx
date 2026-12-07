@@ -14,6 +14,104 @@ const SIZES = [
   { label: 'Gig', factor: 4, title: 'Gigantesque' },
 ];
 
+/// Portees proposees pour un jeton de vision, en cases de la scene.
+const VISION_CELLS = [2, 4, 6, 8, 12];
+
+/** Panneau du jeton de vision (MJ) : nom, portee, activation, copie, retrait. */
+function VisionInspector({ token, onClose }) {
+  const scene = useTable((s) => s.scene);
+  const patchToken = useTable((s) => s.patchToken);
+  const deleteToken = useTable((s) => s.deleteToken);
+  const duplicateTokens = useTable((s) => s.duplicateTokens);
+  const toast = useToast();
+  const set = (patch) => patchToken(token.id, patch).catch((err) => toast(err.message, 'error'));
+  const unit = scene?.unitLabel || 'm';
+  const scaleUnits = scene?.scaleUnits || 1.5;
+  const format = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+
+  return (
+    <aside className="token-inspector card">
+      <header className="row">
+        <h4 className="panel-title">👁 Jeton de vision</h4>
+        <span className="spacer" />
+        <button type="button" className="btn ghost icon" onClick={onClose} aria-label="Fermer">
+          ✕
+        </button>
+      </header>
+
+      <div className="field">
+        <label>Nom (visible par vous seul)</label>
+        <LazyInput className="input sm" value={token.name} onCommit={(name) => set({ name })} />
+      </div>
+
+      <div className="field">
+        <label>Portée ({unit})</label>
+        <LazyInput
+          className="input sm"
+          type="number"
+          min="0"
+          max="500"
+          step={scaleUnits}
+          value={token.lightRadius}
+          onCommit={(v) => {
+            const radius = Number(String(v).replace(',', '.'));
+            if (!Number.isFinite(radius) || radius < 0 || radius > 500) {
+              return toast(`Portée entre 0 et 500 ${unit}`, 'error');
+            }
+            return set({ lightRadius: radius });
+          }}
+        />
+        <div className="seg small">
+          {VISION_CELLS.map((cells) => {
+            const radius = cells * scaleUnits;
+            return (
+              <button
+                key={cells}
+                type="button"
+                className={Math.abs(token.lightRadius - radius) < 0.01 ? 'active' : ''}
+                title={`${cells} cases`}
+                onClick={() => set({ lightRadius: radius })}
+              >
+                {format(radius)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <label className="check">
+        <input type="checkbox" checked={token.visible} onChange={(e) => set({ visible: e.target.checked })} />
+        Actif : dévoile le brouillard pour les joueurs
+      </label>
+      <p className="faint" style={{ fontSize: 11, margin: 0 }}>
+        Les joueurs voient la zone dévoilée, jamais le jeton. Vous seul pouvez le déplacer.
+      </p>
+
+      <hr className="divider" />
+      <div className="row" style={{ gap: 6 }}>
+        <button
+          type="button"
+          className="btn sm block"
+          title="Dupliquer le jeton (Ctrl/Cmd + D)"
+          onClick={() => duplicateTokens([token.id]).catch((err) => toast(err.message, 'error'))}
+        >
+          Dupliquer
+        </button>
+        <button
+          type="button"
+          className="btn sm danger block"
+          onClick={() => {
+            deleteToken(token.id).catch((err) => toast(err.message, 'error'));
+            onClose();
+          }}
+        >
+          Supprimer
+        </button>
+      </div>
+    </aside>
+  );
+}
+
 /** Panneau d'édition du pion selectionne. */
 export function TokenInspector({ tokenId, onClose }) {
   const token = useTable((s) => s.tokens.find((t) => t.id === tokenId));
@@ -29,6 +127,7 @@ export function TokenInspector({ tokenId, onClose }) {
   const [amount, setAmount] = useState('');
 
   if (!token) return null;
+  if (token.isVision) return <VisionInspector token={token} onClose={onClose} />;
   const scalePx = scene?.scalePx || 70;
   const character = characters.find((c) => c.id === token.characterId);
   const set = (patch) => patchToken(token.id, patch).catch(() => {});

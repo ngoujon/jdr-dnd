@@ -2,6 +2,15 @@
 // Pense à ajouter une entrée en tête de liste à chaque nouvelle fonctionnalité livrée.
 export const CHANGELOG = [
   {
+    version: '0.15.0',
+    date: '2026-12-07',
+    changes: [
+      "MJ : bouton « 👁 Jeton de vision » — dévoile le brouillard dans un cercle autour de lui, pour les joueurs",
+      "Jetons de vision : autant que voulu, portée réglable en mètres, dupliquer (Ctrl/Cmd + D) ou supprimer",
+      "Seul le MJ les déplace ; les joueurs voient la zone dévoilée, jamais le jeton, et elle suit le jeton en direct",
+    ],
+  },
+  {
     version: '0.14.0',
     date: '2026-11-22',
     changes: [

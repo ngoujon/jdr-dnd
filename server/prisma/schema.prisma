@@ -205,6 +205,10 @@ model Token {
   /// Pion qui represente le MJ lui-meme sur la carte (un par scene). Sert de
   /// position au MJ pour le chat vocal de proximite.
   isGmPawn       Boolean @default(false)
+  /// Jeton de vision (MJ) : marqueur sans fiche qui devoile le brouillard dans
+  /// un cercle de rayon `lightRadius`. Les joueurs voient la zone devoilee mais
+  /// pas le jeton ; seul le MJ le deplace, le regle ou le retire.
+  isVision       Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

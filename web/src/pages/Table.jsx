@@ -115,6 +115,15 @@ const GM_PAWN_STYLE = {
   glyphColor: '#f3d9a4',
 };
 
+/** Apparence du jeton de vision : un oeil sur fond bleu nuit, propre au MJ. */
+const VISION_STYLE = {
+  shape: 'circle',
+  fill: 'linear-gradient(160deg, #2c4a66, #121c28)',
+  ring: '#7fb8e6',
+  glyph: '👁',
+  glyphColor: '#d6ecff',
+};
+
 const BRUSH_COLORS =['#e0a75c', '#d0574c', '#57a866', '#4a6fbd', '#b4a3f0', '#ede0c8'];
 
 export function TablePage() {
@@ -215,7 +224,7 @@ export function TablePage() {
   /** Miroir de assertCanEdit (serveur) : le MJ tout, un joueur ses propres pions. */
   function canEditToken(token) {
     if (isGM) return true;
-    if (token.locked) return false;
+    if (token.isVision || token.locked) return false;
     if (token.ownerId === me?.id) return true;
     return characters.some((c) => c.id === token.characterId && c.ownerId === me?.id);
   }
@@ -515,6 +524,36 @@ export function TablePage() {
                     </button>
                   );
                 })()}
+                <button
+                  type="button"
+                  className="btn xs"
+                  title="Poser un jeton de vision : il dévoile le brouillard autour de lui pour les joueurs. Vous seul le déplacez ; double-clic pour régler sa portée."
+                  onClick={async () => {
+                    if (!scene) return toast('Aucune scène active', 'error');
+                    const scalePx = scene.scalePx || 70;
+                    const center = viewRef.current?.center?.() || { x: scene.width / 2, y: scene.height / 2 };
+                    try {
+                      const token = await createToken({
+                        name: 'Vision',
+                        isVision: true,
+                        style: VISION_STYLE,
+                        x: Math.round(center.x - scalePx / 2),
+                        y: Math.round(center.y - scalePx / 2),
+                        width: scalePx,
+                        height: scalePx,
+                      });
+                      setTool('select');
+                      setSelection([token.id]);
+                      if (!scene.fogEnabled) {
+                        toast('Jeton posé. Activez le brouillard de la scène pour voir son effet.', 'info');
+                      }
+                    } catch (err) {
+                      toast(err.message, 'error');
+                    }
+                  }}
+                >
+                  👁 Jeton de vision
+                </button>
                 <GmVoiceSwitch campaignId={campaignId} />
                 <SceneVoiceSwitch />
               </div>

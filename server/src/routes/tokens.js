@@ -6,6 +6,7 @@ import { requireAuth, requireCampaignMember } from '../lib/auth.js';
 import { emitToCampaign, getIo } from '../realtime/hub.js';
 import { fireSoundTrigger } from '../realtime/sound.js';
 import { playerControlledIds, sanitizeTokenForPlayer } from '../lib/tokens.js';
+import { visionTokenData, visionTokenPatch } from '../lib/vision.js';
 import {
   applyHpDelta,
   broadcastToken,
@@ -44,6 +45,7 @@ const tokenSchema = z.object({
   auraColor: z.string().max(20).optional(),
   lightRadius: z.number().min(0).max(500).optional(),
   isGmPawn: z.boolean().optional(),
+  isVision: z.boolean().optional(),
 });
 
 /**
@@ -52,7 +54,7 @@ const tokenSchema = z.object({
  */
 const announceEnemy = async (req, token) => {
   try {
-    if (token.isGmPawn || token.layer !== 'TOKEN' || token.sceneId !== req.campaign.activeSceneId) return;
+    if (token.isGmPawn || token.isVision || token.layer !== 'TOKEN' || token.sceneId !== req.campaign.activeSceneId) return;
     if (token.characterId) {
       const character = await prisma.character.findUnique({ where: { id: token.characterId }, select: { isNpc: true } });
       if (character && !character.isNpc) return;
@@ -66,6 +68,7 @@ const announceEnemy = async (req, token) => {
 /** Un joueur ne peut manipuler que les pions qu'il possede (ou lies a son perso). */
 const assertCanEdit = async (req, token) => {
   if (req.isGM) return;
+  if (token.isVision) throw forbidden('Seul le MJ manipule un jeton de vision');
   if (token.locked) throw forbidden('Ce pion est verrouillé par le MJ');
   if (token.ownerId === req.user.id) return;
   if (token.characterId) {
@@ -93,11 +96,16 @@ const tokenFor = async (req, token) => {
 tokensRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    const data = parseBody(tokenSchema.extend({ sceneId: z.string() }), req.body);
+    let data = parseBody(tokenSchema.extend({ sceneId: z.string() }), req.body);
     const scene = await prisma.scene.findFirst({
       where: { id: data.sceneId, campaignId: req.campaign.id },
     });
     if (!scene) throw notFound('Scène introuvable');
+    if (data.isVision) {
+      if (!req.isGM) throw forbidden('Seul le MJ pose des jetons de vision');
+      // Plusieurs jetons par scene : chaque clic en pose un nouveau.
+      data = visionTokenData({ ...data, isGmPawn: false }, scene);
+    }
     if (data.isGmPawn) {
       if (!req.isGM) throw forbidden('Seul le MJ a un pion de MJ');
       // Un seul pion de MJ par scene : un nouveau clic le ramene au point demande.
@@ -183,8 +191,9 @@ tokensRouter.patch(
   asyncHandler(async (req, res) => {
     const existing = await loadToken(req);
     await assertCanEdit(req, existing);
-    // Le role « pion du MJ » se donne a la creation, jamais apres coup.
-    let { isGmPawn: _pawn, ...data } = parseBody(tokenSchema, req.body);
+    // Les roles « pion du MJ » et « jeton de vision » se donnent a la creation, jamais apres coup.
+    let { isGmPawn: _pawn, isVision: _vision, ...data } = parseBody(tokenSchema, req.body);
+    if (existing.isVision) data = visionTokenPatch(data);
     if (!req.isGM) {
       // Les joueurs ne changent ni la visibilite, ni le verrou, ni le calque.
       const { visible, locked, layer, ownerId, hpLog, ...allowed } = data;

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
+    "test": "node --test test/*.test.js",
     "db:push": "prisma db push --skip-generate",
     "db:seed": "node prisma/seed.js",
     "postinstall": "prisma generate"
