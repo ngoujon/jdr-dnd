@@ -23,7 +23,9 @@ const FOG_TOOLS = [
 export function PlayerVisionBar({ tool, onToolChange, onSelect, viewRef }) {
   const scene = useTable((s) => s.scene);
   const visionCount = useTable((s) => s.tokens.filter((t) => t.isVision).length);
+  const gmPawn = useTable((s) => s.tokens.find((t) => t.isGmPawn));
   const createToken = useTable((s) => s.createToken);
+  const patchToken = useTable((s) => s.patchToken);
   const patchScene = useTable((s) => s.patchScene);
   const toast = useToast();
   if (!scene) return null;
@@ -68,6 +70,22 @@ export function PlayerVisionBar({ tool, onToolChange, onSelect, viewRef }) {
         + Jeton de vision
         {visionCount ? <span className="vision-bar-count">{visionCount}</span> : null}
       </button>
+
+      {gmPawn ? (
+        <button
+          type="button"
+          className={`btn xs ${gmPawn.visible ? '' : 'ghost'}`}
+          aria-pressed={gmPawn.visible}
+          title={
+            gmPawn.visible
+              ? 'Les joueurs voient votre pion MJ sur la carte. Cliquez pour le cacher.'
+              : 'Votre pion MJ est caché aux joueurs (il place seulement votre voix). Cliquez pour le montrer.'
+          }
+          onClick={() => run(patchToken(gmPawn.id, { visible: !gmPawn.visible }))}
+        >
+          {gmPawn.visible ? '♛ Pion MJ visible' : '🙈 Pion MJ caché'}
+        </button>
+      ) : null}
 
       <button
         type="button"
